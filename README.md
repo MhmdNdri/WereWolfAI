@@ -1,70 +1,158 @@
-# Getting Started with Create React App
+# 🐺 Werewolf Game
 
-This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).
+A digital implementation of the classic Werewolf (Mafia) party game using React, Tailwind CSS, and Zustand for state management. The app acts as the game moderator and supports hot-seat gameplay for 4-12 players.
 
-## Available Scripts
+## 🎮 How to Play
 
-In the project directory, you can run:
+### Game Setup
 
-### `npm start`
+- Enter 4-12 player names
+- Roles are automatically assigned:
+  - **Mafia**: √(players) rounded (special case: 4 players = 1 Mafia)
+  - **Doctor**: Available with 6+ players
+  - **Detective**: Available with 6+ players
+  - **Citizens**: Fill remaining slots
 
-Runs the app in the development mode.\
-Open [http://localhost:3000](http://localhost:3000) to view it in your browser.
+### Game Flow
 
-The page will reload when you make changes.\
-You may also see any lint errors in the console.
+#### Day Phase
 
-### `npm test`
+- Players discuss and share information
+- Each living player must submit exactly one text message (pass-device flow)
+- Messages appear immediately in the Discussion panel (left side)
+- Proceed to voting is disabled until all living players have submitted
+- Vote to send suspected players to jail
+- Majority vote (more than half) sends players to jail
 
-Launches the test runner in the interactive watch mode.\
-See the section about [running tests](https://facebook.github.io/create-react-app/docs/running-tests) for more information.
+#### Voting Phase
 
-### `npm run build`
+- Each player can vote for multiple people
+- Players with majority votes go to jail
+- If no one gets majority, proceed to night
 
-Builds the app for production to the `build` folder.\
-It correctly bundles React in production mode and optimizes the build for the best performance.
+#### Jail Phase
 
-The build is minified and the filenames include the hashes.\
-Your app is ready to be deployed!
+- Before voting, each jailed player must submit exactly one text message
+- Discussion panel remains visible and updates live during Jail
+- After all jailed players have spoken, all living players vote to eliminate one jailed player
+- Ties are resolved randomly
+- Eliminated player's role is revealed after the next night
 
-See the section about [deployment](https://facebook.github.io/create-react-app/docs/deployment) for more information.
+#### Night Phase
 
-### `npm run eject`
+- **Mafia**: Choose one player to eliminate
+- **Doctor**: Save one player (restrictions apply)
+  - Cannot save same person on consecutive nights
+  - Each player can only be saved once during the entire game
+- **Detective**: Investigate one player (learns if they're Mafia)
 
-**Note: this is a one-way operation. Once you `eject`, you can't go back!**
+### Win Conditions
 
-If you aren't satisfied with the build tool and configuration choices, you can `eject` at any time. This command will remove the single build dependency from your project.
+- **Citizens win**: All Mafia eliminated
+- **Mafia wins**: Mafia equal or outnumber Citizens
 
-Instead, it will copy all the configuration files and the transitive dependencies (webpack, Babel, ESLint, etc) right into your project so you have full control over them. All of the commands except `eject` will still work, but they will point to the copied scripts so you can tweak them. At this point you're on your own.
+## 🚀 Getting Started
 
-You don't have to ever use `eject`. The curated feature set is suitable for small and middle deployments, and you shouldn't feel obligated to use this feature. However we understand that this tool wouldn't be useful if you couldn't customize it when you are ready for it.
+### Prerequisites
 
-## Learn More
+- Node.js (v14 or higher)
+- npm or yarn
 
-You can learn more in the [Create React App documentation](https://facebook.github.io/create-react-app/docs/getting-started).
+### Installation
 
-To learn React, check out the [React documentation](https://reactjs.org/).
+```bash
+# Clone or download the project
+cd WereWolfNonAi
 
-### Code Splitting
+# Install dependencies
+npm install
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/code-splitting](https://facebook.github.io/create-react-app/docs/code-splitting)
+# Start the development server
+npm start
+```
 
-### Analyzing the Bundle Size
+The game will open at [http://localhost:3000](http://localhost:3000)
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size](https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size)
+## 🎯 Features
 
-### Making a Progressive Web App
+- **Hot-seat gameplay**: Pass device between players for private actions
+- **Role-based actions**: Different abilities for Mafia, Doctor, and Detective
+- **Complex voting system**: Multi-vote elimination with jail mechanics
+- **Discussion system**: Per-day and per-jail text submissions with a live log panel
+- **Automatic moderation**: App handles all game logic and rule enforcement
+- **Responsive design**: Works on desktop and mobile devices
+- **Visual feedback**: Clear indicators for player status and game state
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app](https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app)
+## 🛠️ Technology Stack
 
-### Advanced Configuration
+- **React**: Frontend framework
+- **Zustand**: State management
+- **Tailwind CSS**: Styling and UI components
+- **JavaScript**: Game logic and interactions
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/advanced-configuration](https://facebook.github.io/create-react-app/docs/advanced-configuration)
+## 📱 Game Interface
 
-### Deployment
+The game features a dark theme optimized for group play with:
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/deployment](https://facebook.github.io/create-react-app/docs/deployment)
+- Clear phase indicators
+- Player status tracking (alive/dead)
+- Vote tallying and results
+- Discussion panel (left side) showing current day and jail discussions
+- Role-based action screens
+- Game results and statistics
 
-### `npm run build` fails to minify
+## 🎲 Game Rules Details
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify](https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify)
+### Mafia Count Calculation
+
+- 4 players: 1 Mafia (special case)
+- 5+ players: √(player count) rounded
+  - If √ ≤ 2.5: round down
+  - If √ > 2.5: round up
+
+### Doctor Restrictions
+
+- Cannot save the same person on consecutive nights
+- Each player can only be saved once per game
+- Can save themselves (with same restrictions)
+
+### Voting Mechanics
+
+- First round: Multiple votes allowed per player
+- Majority threshold: More than half of living players
+- Jail round: Single vote per player for elimination
+- Ties in jail resolved randomly
+
+## 📝 Discussion System
+
+- During each Day, every living player submits exactly one text message (max 500 characters). Messages appear immediately in a persistent Discussion panel visible during Day.
+- During Jail, each jailed player submits exactly one text message before the jail voting begins. The Discussion panel is also visible and updates live.
+- Progression is gated until all required speakers have submitted (all living players in Day; all jailed players in Jail).
+
+### Data Model
+
+The state includes a `discussions` log and a `jailRound` counter:
+
+```json
+{
+  "discussions": [
+    {
+      "id": "string",
+      "day": 1,
+      "phase": "day" | "jail",
+      "jailRound": 1, // null for day entries
+      "playerId": 3,
+      "text": "What the player said...", // up to 500 chars
+      "timestamp": "2025-09-20T12:34:56.789Z"
+    }
+  ],
+  "jailRound": 0
+}
+```
+
+Notes:
+
+- `jailRound` increments each time a new Jail phase starts within a day; it resets to 0 when a new Day starts.
+- Messages are immutable (no edits/deletes) to keep logs consistent for future AI agent features.
+
+Enjoy your game of Werewolf! 🐺

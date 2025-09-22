@@ -1,0 +1,409 @@
+import React, { useEffect, useState } from "react";
+import { useGameStore, ROLES } from "../store/gameStore";
+import Modal from "./Modal";
+
+const NightPhase = () => {
+  const [currentAction, setCurrentAction] = useState("mafia");
+  const [showRole, setShowRole] = useState(false);
+  const [investigationResult, setInvestigationResult] = useState(null);
+  const [mafiaStage, setMafiaStage] = useState("team"); // "team" or "select"
+
+  const players = useGameStore((state) => state.players);
+  const day = useGameStore((state) => state.day);
+  const mafiaTarget = useGameStore((state) => state.mafiaTarget);
+  const doctorTarget = useGameStore((state) => state.doctorTarget);
+  const detectiveTarget = useGameStore((state) => state.detectiveTarget);
+  const doctorPreviousTarget = useGameStore(
+    (state) => state.doctorPreviousTarget
+  );
+  const nightResults = useGameStore((state) => state.nightResults);
+  const setMafiaTarget = useGameStore((state) => state.setMafiaTarget);
+  const setDoctorTarget = useGameStore((state) => state.setDoctorTarget);
+  const setDetectiveTarget = useGameStore((state) => state.setDetectiveTarget);
+  const processNightActions = useGameStore(
+    (state) => state.processNightActions
+  );
+  const startDay = useGameStore((state) => state.startDay);
+
+  const alivePlayers = players.filter((p) => p.isAlive);
+  const mafiaPlayers = players.filter(
+    (p) => p.role === ROLES.MAFIA && p.isAlive
+  );
+  const doctorPlayer = players.find(
+    (p) => p.role === ROLES.DOCTOR && p.isAlive
+  );
+  const detectivePlayer = players.find(
+    (p) => p.role === ROLES.DETECTIVE && p.isAlive
+  );
+
+  const getCurrentActionPlayers = () => {
+    switch (currentAction) {
+      case "mafia":
+        if (mafiaStage === "team") {
+          // Show all mafia players for team reveal
+          return mafiaPlayers;
+        } else {
+          // Return only one random mafia player for target selection
+          return mafiaPlayers.length > 0
+            ? [mafiaPlayers[Math.floor(Math.random() * mafiaPlayers.length)]]
+            : [];
+        }
+      case "doctor":
+        return doctorPlayer ? [doctorPlayer] : [];
+      case "detective":
+        return detectivePlayer ? [detectivePlayer] : [];
+      default:
+        return [];
+    }
+  };
+
+  const getValidTargets = () => {
+    switch (currentAction) {
+      case "mafia":
+        return alivePlayers.filter((p) => p.role !== ROLES.MAFIA);
+      case "doctor":
+        return alivePlayers.filter(
+          (p) => p.id !== doctorPreviousTarget && !p.hasBeenSaved
+        );
+      case "detective":
+        return alivePlayers.filter((p) => p.role !== ROLES.DETECTIVE);
+      default:
+        return [];
+    }
+  };
+
+  const handleTargetSelect = (targetId) => {
+    switch (currentAction) {
+      case "mafia":
+        if (mafiaStage === "team") {
+          // Team reveal stage - clicking advances to selection
+          setMafiaStage("select");
+        } else {
+          // Target selection stage
+          setMafiaTarget(targetId);
+        }
+        break;
+      case "doctor":
+        setDoctorTarget(targetId);
+        break;
+      case "detective":
+        setDetectiveTarget(targetId);
+        // Show immediate investigation result
+        const targetPlayer = players.find((p) => p.id === targetId);
+        if (targetPlayer) {
+          setInvestigationResult({
+            playerName: targetPlayer.name,
+            role: targetPlayer.role,
+            isMafia: targetPlayer.role === ROLES.MAFIA,
+          });
+        }
+        break;
+      default:
+        // No action needed for unknown action types
+        break;
+    }
+  };
+
+  const getCurrentTarget = () => {
+    switch (currentAction) {
+      case "mafia":
+        return mafiaTarget;
+      case "doctor":
+        return doctorTarget;
+      case "detective":
+        return detectiveTarget;
+      default:
+        return null;
+    }
+  };
+
+  const nextAction = () => {
+    if (currentAction === "mafia") {
+      if (mafiaStage === "team") {
+        // Advance to selection stage
+        setMafiaStage("select");
+        return;
+      } else if (mafiaStage === "select") {
+        // Mafia selection complete, move to next role
+        if (doctorPlayer) {
+          setCurrentAction("doctor");
+        } else if (detectivePlayer) {
+          setCurrentAction("detective");
+        } else {
+          // All actions complete, process night
+          processNightActions();
+          startDay();
+        }
+      }
+    } else if (currentAction === "doctor" && detectivePlayer) {
+      setCurrentAction("detective");
+    } else {
+      // All actions complete, process night
+      processNightActions();
+      startDay();
+    }
+    setShowRole(false);
+  };
+
+  const previousAction = () => {
+    if (currentAction === "detective" && doctorPlayer) {
+      setCurrentAction("doctor");
+    } else if (
+      (currentAction === "doctor" || currentAction === "detective") &&
+      mafiaPlayers.length > 0
+    ) {
+      setCurrentAction("mafia");
+      setMafiaStage("team"); // Reset to team stage when going back to mafia
+    }
+    setShowRole(false);
+  };
+
+  const getActionTitle = () => {
+    switch (currentAction) {
+      case "mafia":
+        return mafiaStage === "team"
+          ? "Mafia Team Reveal"
+          : "Mafia Target Selection";
+      case "doctor":
+        return "Doctor Action";
+      case "detective":
+        return "Detective Action";
+      default:
+        return "Night Action";
+    }
+  };
+
+  const getActionDescription = () => {
+    switch (currentAction) {
+      case "mafia":
+        return mafiaStage === "team"
+          ? "See your mafia teammates and discuss your target"
+          : "Choose a player to eliminate";
+      case "doctor":
+        return "Choose a player to save (cannot save same person twice in a row, and each player can only be saved once ever)";
+      case "detective":
+        return "Choose a player to investigate";
+      default:
+        return "";
+    }
+  };
+
+  const currentPlayers = getCurrentActionPlayers();
+  const validTargets = getValidTargets();
+  const currentTarget = getCurrentTarget();
+
+  // Reset mafia stage when mafia action starts
+  useEffect(() => {
+    if (currentAction === "mafia") {
+      setMafiaStage("team");
+    }
+  }, [currentAction]);
+
+  if (currentPlayers.length === 0) {
+    // No player with this role, skip to next action
+    nextAction();
+    return null;
+  }
+
+  return (
+    <div className="text-center">
+      <h2 className="text-3xl font-bold mb-6">Night {day}</h2>
+
+      <div className="mb-8">
+        <h3 className="text-2xl font-bold mb-4 text-purple-400">
+          {getActionTitle()}
+        </h3>
+        <p className="text-lg text-gray-300 mb-4">{getActionDescription()}</p>
+
+        {!showRole && (
+          <div className="bg-gray-800 p-6 rounded-lg mb-6">
+            <p className="text-yellow-300 mb-4">
+              {currentAction === "mafia"
+                ? mafiaStage === "team"
+                  ? "Pass the device to the Mafia team"
+                  : `Pass the device to ${currentPlayers[0]?.name}`
+                : `Pass the device to the ${currentAction} player`}
+            </p>
+            <button
+              onClick={() => setShowRole(true)}
+              className="px-6 py-3 bg-purple-600 hover:bg-purple-700 rounded font-bold"
+            >
+              {currentAction === "mafia"
+                ? mafiaStage === "team"
+                  ? "We are the Mafia"
+                  : `I am ${currentPlayers[0]?.name}`
+                : `I am the ${
+                    currentAction.charAt(0).toUpperCase() +
+                    currentAction.slice(1)
+                  }`}
+            </button>
+          </div>
+        )}
+
+        {showRole && (
+          <div className="bg-gray-800 p-6 rounded-lg mb-6">
+            {currentAction === "mafia" ? (
+              <div>
+                {mafiaStage === "team" ? (
+                  <div>
+                    <p className="text-green-300 mb-4">Mafia Team Reveal!</p>
+                    <div className="mb-6">
+                      <p className="text-yellow-300 mb-3">
+                        Your mafia teammates are:
+                      </p>
+                      <div className="flex flex-wrap gap-3 justify-center">
+                        {mafiaPlayers.map((player) => (
+                          <div
+                            key={player.id}
+                            className="px-4 py-2 bg-red-700 rounded-lg text-white font-bold text-center"
+                          >
+                            {player.name}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                    <p className="text-yellow-300 mb-6">
+                      Pass the device to discuss your target. When ready, click
+                      "Continue to Select Target".
+                    </p>
+                    <div className="flex justify-center">
+                      <button
+                        onClick={() => handleTargetSelect(null)}
+                        className="px-6 py-3 bg-red-600 hover:bg-red-700 rounded font-bold"
+                      >
+                        Continue to Select Target
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div>
+                    <p className="text-green-300 mb-4">
+                      Mafia Target Selection
+                    </p>
+                    <div className="mb-4">
+                      <p className="text-yellow-300 mb-2">Your team members:</p>
+                      <div className="flex flex-wrap gap-2 justify-center">
+                        {mafiaPlayers.map((player) => (
+                          <span
+                            key={player.id}
+                            className="px-3 py-1 bg-red-700 rounded-full text-white font-bold"
+                          >
+                            {player.name}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                    <p className="text-yellow-300 mb-6">
+                      {currentPlayers[0]?.name} will now select the target
+                    </p>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div>
+                <p className="text-green-300 mb-4">
+                  Welcome, <strong>{currentPlayers[0].name}</strong>!
+                </p>
+                <p className="text-yellow-300 mb-6">
+                  You are the <strong>{currentPlayers[0].role}</strong>
+                </p>
+              </div>
+            )}
+
+            {currentAction === "doctor" && doctorPreviousTarget && (
+              <p className="text-orange-300 mb-4">
+                You cannot save{" "}
+                {players.find((p) => p.id === doctorPreviousTarget)?.name}{" "}
+                tonight (saved last night)
+              </p>
+            )}
+
+            {/* Only show target selection when not in mafia team reveal stage */}
+            {!(currentAction === "mafia" && mafiaStage === "team") && (
+              <>
+                <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 mb-6">
+                  {validTargets.map((player) => (
+                    <button
+                      key={player.id}
+                      onClick={() => handleTargetSelect(player.id)}
+                      className={`p-3 rounded border-2 font-bold transition-colors ${
+                        currentTarget === player.id
+                          ? "bg-red-600 border-red-400"
+                          : "bg-gray-700 border-gray-500 hover:bg-gray-600"
+                      }`}
+                    >
+                      {player.name}
+                    </button>
+                  ))}
+                </div>
+
+                {currentTarget !== null && (
+                  <div className="mb-6">
+                    <p className="text-green-300">
+                      Selected:{" "}
+                      <strong>
+                        {players.find((p) => p.id === currentTarget)?.name}
+                      </strong>
+                    </p>
+                  </div>
+                )}
+              </>
+            )}
+
+            <div className="flex justify-center gap-4">
+              <button
+                onClick={previousAction}
+                className="px-4 py-2 bg-gray-600 hover:bg-gray-700 rounded"
+              >
+                Previous
+              </button>
+              <button
+                onClick={nextAction}
+                disabled={
+                  currentAction === "mafia" && mafiaStage === "team"
+                    ? true
+                    : currentTarget === null
+                }
+                className="px-6 py-3 bg-green-600 hover:bg-green-700 disabled:bg-gray-600 disabled:cursor-not-allowed rounded font-bold"
+              >
+                Confirm Action
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Investigation Result Modal */}
+      <Modal
+        isOpen={investigationResult !== null}
+        onClose={() => setInvestigationResult(null)}
+        title="🕵️ Investigation Result"
+        type="investigation"
+      >
+        {investigationResult && (
+          <div className="text-center">
+            <p className="text-lg mb-4">
+              You investigated:{" "}
+              <strong>{investigationResult.playerName}</strong>
+            </p>
+            <div className="text-2xl font-bold mb-4">
+              {investigationResult.isMafia ? (
+                <span className="text-red-400">🐺 This player IS Mafia!</span>
+              ) : (
+                <span className="text-green-400">
+                  👤 This player is NOT Mafia
+                </span>
+              )}
+            </div>
+            <p className="text-sm text-gray-300">
+              Their actual role:{" "}
+              <span className="font-bold">{investigationResult.role}</span>
+            </p>
+          </div>
+        )}
+      </Modal>
+    </div>
+  );
+};
+
+export default NightPhase;
