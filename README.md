@@ -15,7 +15,14 @@ A digital implementation of the classic Werewolf (Mafia) party game using React,
 
 ### Game Flow
 
-#### Day Phase
+#### Day 1 (Special Rules)
+
+- Players discuss and share information
+- Each living player must submit exactly one text message (pass-device flow)
+- Messages appear immediately in the Discussion panel (left side)
+- **No voting phase** - after discussion, proceed directly to Night 1
+
+#### Day Phase (Day 2 onwards)
 
 - Players discuss and share information
 - Each living player must submit exactly one text message (pass-device flow)
@@ -38,7 +45,13 @@ A digital implementation of the classic Werewolf (Mafia) party game using React,
 - Ties are resolved randomly
 - Eliminated player's role is revealed after the next night
 
-#### Night Phase
+#### Night 1 (Special Rules)
+
+- **Mafia**: Only team reveal - mafia members learn who their teammates are
+- **No target selection** - no eliminations occur on the first night
+- **No Doctor or Detective actions** - these roles do not act on the first night
+
+#### Night Phase (Night 2 onwards)
 
 - **Mafia**: Choose one player to eliminate
 - **Doctor**: Save one player (restrictions apply)
