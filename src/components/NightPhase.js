@@ -120,6 +120,12 @@ const NightPhase = () => {
   const nextAction = () => {
     if (currentAction === "mafia") {
       if (mafiaStage === "team") {
+        // On first night, skip target selection and go directly to next day
+        if (day === 1) {
+          processNightActions();
+          startDay();
+          return;
+        }
         // Advance to selection stage
         setMafiaStage("select");
         return;
@@ -263,15 +269,17 @@ const NightPhase = () => {
                       </div>
                     </div>
                     <p className="text-yellow-300 mb-6">
-                      Pass the device to discuss your target. When ready, click
-                      "Continue to Select Target".
+                      {day === 1
+                        ? "Pass the device to discuss your strategy. This is the first night, so no actions will be taken yet."
+                        : "Pass the device to discuss your target. When ready, click \"Continue to Select Target\"."
+                      }
                     </p>
                     <div className="flex justify-center">
                       <button
                         onClick={() => handleTargetSelect(null)}
                         className="px-6 py-3 bg-red-600 hover:bg-red-700 rounded font-bold"
                       >
-                        Continue to Select Target
+                        {day === 1 ? "Continue to Day" : "Continue to Select Target"}
                       </button>
                     </div>
                   </div>

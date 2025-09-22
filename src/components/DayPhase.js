@@ -44,24 +44,30 @@ const DayPhase = () => {
   const currentSpeaker = alivePlayers[currentSpeakerIndex];
   const hasEveryoneSpoken = alivePlayers.every((p) => spokenIds.has(p.id));
 
-  const handleStartVoting = () => {
-    if (alivePlayers.length <= 2) {
-      setAlertModal({
-        title: "Cannot Start Voting",
-        message: "Not enough players left to vote!",
-        type: "warning",
-      });
-      return;
-    }
+  const handleStartNextPhase = () => {
     if (!hasEveryoneSpoken) {
       setAlertModal({
         title: "Discussion Incomplete",
-        message: "All living players must submit their message before voting.",
+        message: "All living players must submit their message before proceeding.",
         type: "warning",
       });
       return;
     }
-    startVoting();
+
+    // On day 1, skip voting and go directly to night
+    if (day === 1) {
+      startNight();
+    } else {
+      if (alivePlayers.length <= 2) {
+        setAlertModal({
+          title: "Cannot Start Voting",
+          message: "Not enough players left to vote!",
+          type: "warning",
+        });
+        return;
+      }
+      startVoting();
+    }
   };
 
   const handleSubmitMessage = () => {
@@ -257,11 +263,11 @@ const DayPhase = () => {
       </div>
 
       <button
-        onClick={handleStartVoting}
-        disabled={alivePlayers.length <= 2 || !hasEveryoneSpoken}
+        onClick={handleStartNextPhase}
+        disabled={!hasEveryoneSpoken}
         className="px-8 py-3 bg-red-600 hover:bg-red-700 disabled:bg-gray-600 disabled:cursor-not-allowed rounded text-xl font-bold"
       >
-        Start Voting Phase
+        {day === 1 ? "Go to Night" : "Start Voting Phase"}
       </button>
 
       {/* Night Results Modal */}
