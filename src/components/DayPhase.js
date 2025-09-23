@@ -11,6 +11,7 @@ const DayPhase = () => {
   const players = useGameStore((state) => state.players);
   const nightResults = useGameStore((state) => state.nightResults);
   const startVoting = useGameStore((state) => state.startVoting);
+  const startNight = useGameStore((state) => state.startNight);
   const clearRoleRevealFlags = useGameStore(
     (state) => state.clearRoleRevealFlags
   );
@@ -48,7 +49,8 @@ const DayPhase = () => {
     if (!hasEveryoneSpoken) {
       setAlertModal({
         title: "Discussion Incomplete",
-        message: "All living players must submit their message before proceeding.",
+        message:
+          "All living players must submit their message before proceeding.",
         type: "warning",
       });
       return;
