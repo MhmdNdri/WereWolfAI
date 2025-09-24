@@ -2,10 +2,12 @@ import React, { useEffect, useMemo, useState } from "react";
 import { useGameStore } from "../store/gameStore";
 import Modal from "./Modal";
 import DiscussionPanel from "./DiscussionPanel";
+import { getAIManager } from "../ai/AIManager";
 
 const DayPhase = () => {
   const [nightResultsModal, setNightResultsModal] = useState(null);
   const [alertModal, setAlertModal] = useState(null);
+  const [isProcessingAi, setIsProcessingAi] = useState(false);
 
   const day = useGameStore((state) => state.day);
   const players = useGameStore((state) => state.players);
@@ -17,6 +19,7 @@ const DayPhase = () => {
   );
   const discussions = useGameStore((state) => state.discussions);
   const addDiscussion = useGameStore((state) => state.addDiscussion);
+  const aiPlayers = useGameStore((state) => state.aiPlayers);
 
   const alivePlayers = players.filter((p) => p.isAlive);
   const deadPlayers = players.filter((p) => !p.isAlive);
@@ -41,6 +44,61 @@ const DayPhase = () => {
     );
     setCurrentSpeakerIndex(firstPendingIndex === -1 ? 0 : firstPendingIndex);
   }, [alivePlayers.length, spokenIds]);
+
+  // Auto-handle AI turns
+  useEffect(() => {
+    const processAiTurn = async () => {
+      if (!currentSpeaker || spokenIds.has(currentSpeaker.id) || isProcessingAi) return;
+
+      const gameState = {
+        players,
+        aiPlayers,
+        discussions: discussions || [],
+        day,
+        phase: "day"
+      };
+      const aiManager = getAIManager(gameState);
+      if (aiManager.isPlayerAi(currentSpeaker.id)) {
+        setIsProcessingAi(true);
+        try {
+          const aiMessage = await aiManager.handleDiscussionTurn(currentSpeaker.id);
+          if (aiMessage) {
+            // Submit AI message automatically
+            addDiscussion({
+              day,
+              phase: "day",
+              jailRound: null,
+              playerId: currentSpeaker.id,
+              text: aiMessage,
+            });
+
+            // Move to next speaker after a brief delay
+            setTimeout(() => {
+              const nextIndex = alivePlayers.findIndex(
+                (p) => !spokenIds.has(p.id) && p.id !== currentSpeaker.id
+              );
+              if (nextIndex !== -1) {
+                setCurrentSpeakerIndex(nextIndex);
+              }
+            }, 500);
+          }
+        } catch (error) {
+          console.error('AI discussion turn failed:', error);
+          // Move to next speaker even if AI fails
+          const nextIndex = alivePlayers.findIndex(
+            (p) => !spokenIds.has(p.id) && p.id !== currentSpeaker.id
+          );
+          if (nextIndex !== -1) {
+            setCurrentSpeakerIndex(nextIndex);
+          }
+        } finally {
+          setIsProcessingAi(false);
+        }
+      }
+    };
+
+    processAiTurn();
+  }, [currentSpeaker, spokenIds, isProcessingAi, alivePlayers, addDiscussion, day]);
 
   const currentSpeaker = alivePlayers[currentSpeakerIndex];
   const hasEveryoneSpoken = alivePlayers.every((p) => spokenIds.has(p.id));

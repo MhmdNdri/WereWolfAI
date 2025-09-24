@@ -71,6 +71,10 @@ export const useGameStore = create((set, get) => ({
   discussions: [], // { id, day, phase: 'day'|'jail', jailRound, playerId, text, timestamp }
   jailRound: 0,
 
+  // AI Agents state
+  aiAgents: [], // { id, aiType: 'grok'|'openai', apiKey, isActive }
+  aiPlayers: [], // Player IDs that are AI-controlled
+
   // Night actions
   mafiaTarget: null,
   doctorTarget: null,
@@ -97,23 +101,75 @@ export const useGameStore = create((set, get) => ({
   winner: null,
 
   // Actions
-  setPlayers: (playerNames) => {
-    const players = playerNames.map((name, index) => ({
-      id: index,
-      name: name.trim(),
-      isAlive: true,
-      hasBeenSaved: false,
-      revealRole: false,
-    }));
+  setPlayers: (playerData) => {
+    // playerData can be array of strings (human names) or objects with {name, isAi, aiType}
+    const players = playerData.map((data, index) => {
+      const name = typeof data === 'string' ? data.trim() : data.name.trim();
+      const isAi = typeof data === 'object' ? data.isAi : false;
+      const aiType = typeof data === 'object' ? data.aiType : null;
+
+      return {
+        id: index,
+        name,
+        isAlive: true,
+        hasBeenSaved: false,
+        revealRole: false,
+        isAi,
+        aiType,
+      };
+    });
+
+    // Track which players are AI-controlled
+    const aiPlayerIds = players
+      .map((player, index) => player.isAi ? index : null)
+      .filter(id => id !== null);
 
     const playersWithRoles = assignRoles(players);
 
     set({
       players: playersWithRoles,
+      aiPlayers: aiPlayerIds,
       phase: PHASES.DAY,
       day: 1,
       currentPlayerIndex: 0,
     });
+  },
+
+  // AI Agent Management
+  addAiAgent: (aiType, apiKey) => {
+    const newAgent = {
+      id: Date.now(),
+      aiType, // 'grok' or 'openai'
+      apiKey,
+      isActive: true,
+    };
+    set((state) => ({
+      aiAgents: [...state.aiAgents, newAgent],
+    }));
+    return newAgent.id;
+  },
+
+  removeAiAgent: (agentId) => {
+    set((state) => ({
+      aiAgents: state.aiAgents.filter(agent => agent.id !== agentId),
+    }));
+  },
+
+  isPlayerAi: (playerId) => {
+    const { aiPlayers } = get();
+    return aiPlayers.includes(playerId);
+  },
+
+  getAiAgentForPlayer: (playerId) => {
+    const { aiPlayers, aiAgents } = get();
+    if (!aiPlayers.includes(playerId)) return null;
+
+    // Find the agent assigned to this player (we'll assign agents to players)
+    // For now, return the first active agent of the appropriate type
+    const player = get().players.find(p => p.id === playerId);
+    if (!player) return null;
+
+    return aiAgents.find(agent => agent.isActive) || null;
   },
 
   // Phase transitions
@@ -448,6 +504,8 @@ export const useGameStore = create((set, get) => ({
       eliminationAnnouncement: null,
       jailResultAnnouncement: null,
       winner: null,
+      aiAgents: [],
+      aiPlayers: [],
     });
   },
 

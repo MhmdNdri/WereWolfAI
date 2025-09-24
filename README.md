@@ -6,7 +6,12 @@ A digital implementation of the classic Werewolf (Mafia) party game using React,
 
 ### Game Setup
 
-- Enter 4-12 player names
+- Enter 4-12 players (mix of humans and AI)
+- **AI Players**: Add intelligent AI agents powered by Grok or OpenAI
+  - Click "🤖 Add Player (Grok)" or "🤖 Add Player (OpenAI)" to add AI players
+  - AI players get random names and participate fully in the game
+  - AI agents make strategic decisions based on game state and discussion
+- **API Configuration**: Set up `REACT_APP_GROK_API_KEY` and `REACT_APP_OPENAI_API_KEY` in `.env` file
 - Roles are automatically assigned:
   - **Mafia**: √(players) rounded (special case: 4 players = 1 Mafia)
   - **Doctor**: Available with 6+ players
@@ -63,6 +68,44 @@ A digital implementation of the classic Werewolf (Mafia) party game using React,
 
 - **Citizens win**: All Mafia eliminated
 - **Mafia wins**: Mafia equal or outnumber Citizens
+
+## 🤖 AI System Architecture
+
+The AI system implements a five-module architecture for intelligent gameplay:
+
+### **Modules Overview**
+
+1. **Observer** - Monitors game events and discussion in real-time
+2. **Memory** - Maintains probabilistic beliefs about player roles (0-1 suspicion levels)
+3. **Deduction Engine** - Updates beliefs based on voting patterns and discussion analysis
+4. **Strategist** - Makes strategic decisions for voting, night actions, and discussion
+5. **Communicator** - Generates natural language responses using LLM APIs
+
+### **AI Capabilities**
+
+- **Probabilistic Reasoning**: Maintains suspicion levels for each player being Mafia
+- **Strategic Voting**: Votes based on accumulated evidence and risk assessment
+- **Role-Appropriate Discussion**: Generates contextually relevant discussion messages
+- **Night Action Logic**: Doctor protects likely innocents, Detective investigates suspicious players
+- **Mafia Coordination**: Multiple AI mafia coordinate their strategies (when implemented)
+
+### **Technical Implementation**
+
+- **Sequential Discussion**: AI responds on their turn like human players
+- **Real-time Processing**: Processes discussion and makes decisions with 1-second delays
+- **Fallback Handling**: Graceful degradation when API calls fail
+- **Multi-Provider Support**: Both Grok (xAI) and OpenAI GPT models supported
+
+### **API Configuration**
+
+Create a `.env` file with your API keys:
+
+```bash
+REACT_APP_GROK_API_KEY=your_grok_api_key_here
+REACT_APP_OPENAI_API_KEY=your_openai_api_key_here
+```
+
+The system will automatically detect configured APIs and enable corresponding AI player options.
 
 ## 🚀 Getting Started
 

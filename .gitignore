@@ -94,3 +94,10 @@ public
 # Temporary folders
 tmp/
 temp/
+
+/explain.md
+/questions_answers.txt
+
+# AI API Keys (add your keys to .env file)
+.env.local
+.env.ai
