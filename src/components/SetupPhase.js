@@ -3,28 +3,37 @@ import { useGameStore } from "../store/gameStore";
 
 // Random names for AI players
 const AI_NAMES = [
-  "Alex", "Jordan", "Taylor", "Morgan", "Casey", "Riley", "Avery", "Quinn",
-  "Skyler", "Dakota", "Rowan", "Sage", "Logan", "Blake", "Cameron", "Reese"
+  "Alex",
+  "Jordan",
+  "Taylor",
+  "Morgan",
+  "Casey",
+  "Riley",
+  "Avery",
+  "Quinn",
+  "Skyler",
+  "Dakota",
+  "Rowan",
+  "Sage",
+  "Logan",
+  "Blake",
+  "Cameron",
+  "Reese",
 ];
 
 const SetupPhase = () => {
   // playerData can contain: {type: 'human', name: string} or {type: 'ai', aiType: 'grok'|'openai', name: string}
-  const [playerData, setPlayerData] = useState([
-    { type: 'human', name: "" },
-    { type: 'human', name: "" },
-    { type: 'human', name: "" },
-    { type: 'human', name: "" }
-  ]);
+  const [playerData, setPlayerData] = useState([]);
   const setPlayers = useGameStore((state) => state.setPlayers);
 
   const addPlayer = () => {
     if (playerData.length < 12) {
-      setPlayerData([...playerData, { type: 'human', name: "" }]);
+      setPlayerData([...playerData, { type: "human", name: "" }]);
     }
   };
 
   const removePlayer = () => {
-    if (playerData.length > 4) {
+    if (playerData.length > 0) {
       setPlayerData(playerData.slice(0, -1));
     }
   };
@@ -39,35 +48,41 @@ const SetupPhase = () => {
     if (playerData.length >= 12) return;
 
     // Get available names (not used by other players)
-    const usedNames = playerData.map(p => p.name.toLowerCase());
-    const availableNames = AI_NAMES.filter(name => !usedNames.includes(name.toLowerCase()));
+    const usedNames = playerData.map((p) => p.name.toLowerCase());
+    const availableNames = AI_NAMES.filter(
+      (name) => !usedNames.includes(name.toLowerCase())
+    );
 
     if (availableNames.length === 0) return; // No more names available
 
-    const randomName = availableNames[Math.floor(Math.random() * availableNames.length)];
+    const randomName =
+      availableNames[Math.floor(Math.random() * availableNames.length)];
 
-    setPlayerData([...playerData, {
-      type: 'ai',
-      aiType,
-      name: randomName
-    }]);
+    setPlayerData([
+      ...playerData,
+      {
+        type: "ai",
+        aiType,
+        name: randomName,
+      },
+    ]);
   };
 
   const startGame = () => {
     // Validate players - AI players are automatically valid, human players need names
-    const validPlayers = playerData.filter(player => {
-      if (player.type === 'ai') return true;
+    const validPlayers = playerData.filter((player) => {
+      if (player.type === "ai") return true;
       return player.name.trim() !== "";
     });
 
     if (validPlayers.length >= 4 && validPlayers.length <= 12) {
       // Convert to format expected by setPlayers
-      const playerDataForGame = validPlayers.map(player => {
-        if (player.type === 'ai') {
+      const playerDataForGame = validPlayers.map((player) => {
+        if (player.type === "ai") {
           return {
             name: player.name,
             isAi: true,
-            aiType: player.aiType
+            aiType: player.aiType,
           };
         } else {
           return player.name;
@@ -76,7 +91,9 @@ const SetupPhase = () => {
 
       setPlayers(playerDataForGame);
     } else {
-      alert("Please have 4-12 valid players (AI players are automatically valid)");
+      alert(
+        "Please have 4-12 valid players (AI players are automatically valid)"
+      );
     }
   };
 
@@ -88,18 +105,24 @@ const SetupPhase = () => {
     <div className="text-center">
       <h2 className="text-3xl font-bold mb-6">Game Setup</h2>
       <p className="text-lg mb-8 text-gray-300">
-        Enter 4-12 players (mix of humans and AI) to start the game
+        Add 4-12 players (mix of humans and AI) to start the game
       </p>
 
       {(!hasGrokKey || !hasOpenAIKey) && (
         <div className="bg-yellow-800 border border-yellow-600 rounded-lg p-4 mb-6 max-w-2xl mx-auto">
-          <h3 className="text-yellow-300 font-bold mb-2">⚠️ AI Configuration Required</h3>
+          <h3 className="text-yellow-300 font-bold mb-2">
+            ⚠️ AI Configuration Required
+          </h3>
           <p className="text-sm text-yellow-200 mb-2">
             To use AI players, you need to configure API keys in your .env file:
           </p>
           <ul className="text-xs text-yellow-200 text-left">
-            {!hasGrokKey && <li>• REACT_APP_GROK_API_KEY for Grok AI players</li>}
-            {!hasOpenAIKey && <li>• REACT_APP_OPENAI_API_KEY for OpenAI players</li>}
+            {!hasGrokKey && (
+              <li>• REACT_APP_GROK_API_KEY for Grok AI players</li>
+            )}
+            {!hasOpenAIKey && (
+              <li>• REACT_APP_OPENAI_API_KEY for OpenAI players</li>
+            )}
           </ul>
           <p className="text-xs text-yellow-300 mt-2">
             Copy .env.example to .env and add your API keys.
@@ -113,7 +136,7 @@ const SetupPhase = () => {
             <span className="text-sm text-gray-400 w-16">
               Player {index + 1}:
             </span>
-            {player.type === 'ai' ? (
+            {player.type === "ai" ? (
               <div className="flex-1 px-3 py-2 bg-gray-700 border border-green-600 rounded flex items-center justify-between">
                 <span className="text-green-400 font-medium">
                   🤖 {player.name} (AI-{player.aiType})
@@ -139,7 +162,7 @@ const SetupPhase = () => {
       <div className="flex justify-center gap-4 mb-8">
         <button
           onClick={removePlayer}
-          disabled={playerData.length <= 4}
+          disabled={playerData.length <= 0}
           className="px-4 py-2 bg-red-600 hover:bg-red-700 disabled:bg-gray-600 disabled:cursor-not-allowed rounded"
         >
           Remove Player
@@ -152,7 +175,7 @@ const SetupPhase = () => {
           Add Player
         </button>
         <button
-          onClick={() => addAiPlayer('grok')}
+          onClick={() => addAiPlayer("grok")}
           disabled={playerData.length >= 12 || !hasGrokKey}
           className="px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:bg-gray-600 disabled:cursor-not-allowed rounded flex items-center gap-2"
           title={!hasGrokKey ? "Grok API key not configured" : ""}
@@ -160,7 +183,7 @@ const SetupPhase = () => {
           🤖 Add Player (Grok)
         </button>
         <button
-          onClick={() => addAiPlayer('openai')}
+          onClick={() => addAiPlayer("openai")}
           disabled={playerData.length >= 12 || !hasOpenAIKey}
           className="px-4 py-2 bg-purple-600 hover:bg-purple-700 disabled:bg-gray-600 disabled:cursor-not-allowed rounded flex items-center gap-2"
           title={!hasOpenAIKey ? "OpenAI API key not configured" : ""}
@@ -203,4 +226,3 @@ const SetupPhase = () => {
 };
 
 export default SetupPhase;
-

@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { getAIManager } from "../ai/AIManager.js";
 
 const ROLES = {
   MAFIA: "Mafia",
@@ -18,6 +19,7 @@ const PHASES = {
 
 const calculateMafiaCount = (playerCount) => {
   if (playerCount === 4) return 1;
+  if (playerCount === 5) return 1; // Special case: only 1 mafia for 5 players
   const sqrt = Math.sqrt(playerCount);
   return sqrt <= 2.5 ? Math.floor(sqrt) : Math.ceil(sqrt);
 };
@@ -104,9 +106,9 @@ export const useGameStore = create((set, get) => ({
   setPlayers: (playerData) => {
     // playerData can be array of strings (human names) or objects with {name, isAi, aiType}
     const players = playerData.map((data, index) => {
-      const name = typeof data === 'string' ? data.trim() : data.name.trim();
-      const isAi = typeof data === 'object' ? data.isAi : false;
-      const aiType = typeof data === 'object' ? data.aiType : null;
+      const name = typeof data === "string" ? data.trim() : data.name.trim();
+      const isAi = typeof data === "object" ? data.isAi : false;
+      const aiType = typeof data === "object" ? data.aiType : null;
 
       return {
         id: index,
@@ -121,8 +123,8 @@ export const useGameStore = create((set, get) => ({
 
     // Track which players are AI-controlled
     const aiPlayerIds = players
-      .map((player, index) => player.isAi ? index : null)
-      .filter(id => id !== null);
+      .map((player, index) => (player.isAi ? index : null))
+      .filter((id) => id !== null);
 
     const playersWithRoles = assignRoles(players);
 
@@ -133,6 +135,12 @@ export const useGameStore = create((set, get) => ({
       day: 1,
       currentPlayerIndex: 0,
     });
+
+    // Initialize AI agents synchronously if any were added
+    if (aiPlayerIds.length > 0) {
+      const aiManager = getAIManager(get());
+      aiManager.initializeAgents();
+    }
   },
 
   // AI Agent Management
@@ -151,7 +159,7 @@ export const useGameStore = create((set, get) => ({
 
   removeAiAgent: (agentId) => {
     set((state) => ({
-      aiAgents: state.aiAgents.filter(agent => agent.id !== agentId),
+      aiAgents: state.aiAgents.filter((agent) => agent.id !== agentId),
     }));
   },
 
@@ -166,10 +174,10 @@ export const useGameStore = create((set, get) => ({
 
     // Find the agent assigned to this player (we'll assign agents to players)
     // For now, return the first active agent of the appropriate type
-    const player = get().players.find(p => p.id === playerId);
+    const player = get().players.find((p) => p.id === playerId);
     if (!player) return null;
 
-    return aiAgents.find(agent => agent.isActive) || null;
+    return aiAgents.find((agent) => agent.isActive) || null;
   },
 
   // Phase transitions
@@ -279,26 +287,33 @@ export const useGameStore = create((set, get) => ({
 
   // Voting
   addVote: (voterId, targetId) => {
+    console.log(`addVote called: voter ${voterId} voting for ${targetId}`);
     const { votes } = get();
     const currentVotes = votes[voterId] || [];
+    console.log(`Current votes for ${voterId}:`, currentVotes);
 
     if (currentVotes.includes(targetId)) {
       // Remove vote
+      const newVotes = currentVotes.filter((id) => id !== targetId);
+      console.log(`Removing vote, new votes for ${voterId}:`, newVotes);
       set({
         votes: {
           ...votes,
-          [voterId]: currentVotes.filter((id) => id !== targetId),
+          [voterId]: newVotes,
         },
       });
     } else {
       // Add vote
+      const newVotes = [...currentVotes, targetId];
+      console.log(`Adding vote, new votes for ${voterId}:`, newVotes);
       set({
         votes: {
           ...votes,
-          [voterId]: [...currentVotes, targetId],
+          [voterId]: newVotes,
         },
       });
     }
+    console.log(`Final votes state:`, get().votes);
   },
 
   // Process voting results

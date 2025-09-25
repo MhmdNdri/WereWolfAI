@@ -101,3 +101,5 @@ temp/
 # AI API Keys (add your keys to .env file)
 .env.local
 .env.ai
+
+answers.txt

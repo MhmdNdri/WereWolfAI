@@ -25,12 +25,23 @@ const mockNightResults = {
 };
 
 beforeEach(() => {
-  useGameStore.mockReturnValue({
+  const mockState = {
     day: 2,
     players: mockPlayers,
     nightResults: mockNightResults,
     startVoting: mockStartVoting,
+    startNight: jest.fn(),
     clearRoleRevealFlags: mockClearRoleRevealFlags,
+    discussions: [],
+    addDiscussion: jest.fn(),
+    aiPlayers: [],
+  };
+
+  useGameStore.mockImplementation((selector) => {
+    if (typeof selector === "function") {
+      return selector(mockState);
+    }
+    return mockState;
   });
 
   mockStartVoting.mockClear();
@@ -200,4 +211,3 @@ describe("DayPhase", () => {
     ).toBeInTheDocument();
   });
 });
-

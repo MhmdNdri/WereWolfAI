@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useGameStore } from "../store/gameStore";
+import { getAIManager } from "../ai/AIManager";
 import DiscussionPanel from "./DiscussionPanel";
 import Modal from "./Modal";
 
@@ -7,8 +8,10 @@ const JailPhase = () => {
   const [currentVoterIndex, setCurrentVoterIndex] = useState(0);
   const [showVoterRole, setShowVoterRole] = useState(false);
   const [jailResultModal, setJailResultModal] = useState(null);
+  const [isProcessingAi, setIsProcessingAi] = useState(false);
 
   const players = useGameStore((state) => state.players);
+  const aiPlayers = useGameStore((state) => state.aiPlayers);
   const jailedPlayers = useGameStore((state) => state.jailedPlayers);
   const jailVotes = useGameStore((state) => state.jailVotes);
   const addJailVote = useGameStore((state) => state.addJailVote);
@@ -102,6 +105,128 @@ const JailPhase = () => {
       setStage("voting");
     }
   }, [stage, haveAllJailedSpoken]);
+
+  // Auto-handle AI jail discussion
+  useEffect(() => {
+    if (
+      stage !== "discussion" ||
+      !currentSpeaker ||
+      spokenJailIds.has(currentSpeaker.id) ||
+      isProcessingAi
+    ) {
+      return;
+    }
+
+    const gameState = {
+      players,
+      aiPlayers,
+      discussions: discussions || [],
+      day,
+      phase: "jail",
+    };
+    const aiManager = getAIManager(gameState);
+
+    if (aiManager.isPlayerAi(currentSpeaker.id)) {
+      console.log(`Processing AI jail discussion for ${currentSpeaker.name}`);
+      setIsProcessingAi(true);
+
+      // Mark as spoken immediately to prevent double calls
+      spokenJailIds.add(currentSpeaker.id);
+
+      aiManager
+        .handleDiscussionTurn(currentSpeaker.id)
+        .then((aiMessage) => {
+          console.log("AI jail message received:", aiMessage);
+
+          if (aiMessage) {
+            addDiscussion({
+              day,
+              phase: "jail",
+              jailRound,
+              playerId: currentSpeaker.id,
+              text: aiMessage,
+            });
+          }
+
+          // Move to next jailed speaker
+          const nextIndex = jailedPlayerObjects.findIndex(
+            (p) => !spokenJailIds.has(p.id) && p.id !== currentSpeaker.id
+          );
+          if (nextIndex !== -1) {
+            setCurrentSpeakerIndex(nextIndex);
+          }
+
+          setIsProcessingAi(false);
+        })
+        .catch((error) => {
+          console.error("AI jail discussion failed:", error);
+          // Move to next speaker even if failed
+          const nextIndex = jailedPlayerObjects.findIndex(
+            (p) => !spokenJailIds.has(p.id) && p.id !== currentSpeaker.id
+          );
+          if (nextIndex !== -1) {
+            setCurrentSpeakerIndex(nextIndex);
+          }
+          setIsProcessingAi(false);
+        });
+    } else {
+      // Human player - just mark as spoken
+      spokenJailIds.add(currentSpeaker.id);
+    }
+  }, [stage, currentSpeaker?.id, isProcessingAi]);
+
+  // Auto-handle AI jail voting
+  useEffect(() => {
+    if (
+      stage !== "voting" ||
+      !currentVoter ||
+      jailVotes[currentVoter.id] !== undefined ||
+      isProcessingAi
+    ) {
+      return;
+    }
+
+    const gameState = {
+      players,
+      aiPlayers,
+      discussions: [],
+      day: 0,
+      phase: "jail_voting",
+    };
+    const aiManager = getAIManager(gameState);
+
+    if (aiManager.isPlayerAi(currentVoter.id)) {
+      console.log(`Processing AI jail vote for ${currentVoter.name}`);
+      setIsProcessingAi(true);
+
+      aiManager
+        .handleVoting(currentVoter.id)
+        .then((targetIds) => {
+          console.log(`${currentVoter.name} AI jail vote result:`, targetIds);
+          if (targetIds && targetIds.length > 0) {
+            // For jail voting, only vote for one target (the one to eliminate)
+            handleVoteSelect(targetIds[0]);
+            console.log(
+              `${currentVoter.name} voted to eliminate player ${targetIds[0]}`
+            );
+          }
+
+          // Move to next voter
+          setTimeout(() => {
+            nextVoter();
+          }, 1000);
+          setIsProcessingAi(false);
+        })
+        .catch((error) => {
+          console.error("AI jail voting failed:", error);
+          // Move to next voter even if failed
+          setTimeout(() => {
+            nextVoter();
+          }, 500);
+          setIsProcessingAi(false);
+        });
+    }
+  }, [stage, currentVoter?.id, jailVotes, isProcessingAi]);
 
   // Show jail result modal when there's an announcement
   useEffect(() => {
@@ -210,15 +335,33 @@ const JailPhase = () => {
                   </div>
                   <div className="text-yellow-300 mb-3">
                     Pass the device to <strong>{currentSpeaker.name}</strong>
+                    {isProcessingAi && (
+                      <span className="ml-2 text-blue-400">
+                        ({currentSpeaker.name} is thinking...)
+                      </span>
+                    )}
                   </div>
                   <textarea
-                    value={message}
+                    value={
+                      isProcessingAi
+                        ? `${currentSpeaker.name} is thinking...`
+                        : message
+                    }
                     onChange={(e) => setMessage(e.target.value.slice(0, 500))}
+                    disabled={isProcessingAi}
                     rows={4}
-                    className="w-full px-3 py-2 bg-gray-800 border border-gray-600 rounded focus:outline-none focus:border-red-500 text-white"
+                    className={`w-full px-3 py-2 bg-gray-800 border border-gray-600 rounded focus:outline-none focus:border-red-500 text-white ${
+                      isProcessingAi ? "opacity-50 cursor-not-allowed" : ""
+                    }`}
                     placeholder={`Write your message, ${currentSpeaker.name}...`}
                   />
                   <div className="flex justify-end mt-3">
+                    {isProcessingAi && (
+                      <div className="flex items-center mr-4 text-blue-400">
+                        <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-blue-400 mr-2"></div>
+                        AI is thinking...
+                      </div>
+                    )}
                     <button
                       onClick={handleSubmitJailMessage}
                       disabled={
@@ -267,12 +410,26 @@ const JailPhase = () => {
                 <div className="bg-gray-800 p-6 rounded-lg mb-6">
                   <p className="text-yellow-300 mb-4">
                     Pass the device to <strong>{currentVoter.name}</strong>
+                    {isProcessingAi && (
+                      <span className="ml-2 text-blue-400">
+                        ({currentVoter.name} is voting...)
+                      </span>
+                    )}
                   </p>
+                  {isProcessingAi && (
+                    <div className="flex items-center justify-center mb-4 text-blue-400">
+                      <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-blue-400 mr-2"></div>
+                      AI is deciding who to eliminate...
+                    </div>
+                  )}
                   <button
                     onClick={() => setShowVoterRole(true)}
-                    className="px-6 py-3 bg-blue-600 hover:bg-blue-700 rounded font-bold"
+                    disabled={isProcessingAi}
+                    className="px-6 py-3 bg-blue-600 hover:bg-blue-700 disabled:bg-gray-600 disabled:cursor-not-allowed rounded font-bold"
                   >
-                    I am {currentVoter.name}
+                    {isProcessingAi
+                      ? "AI Voting..."
+                      : `I am ${currentVoter.name}`}
                   </button>
                 </div>
               )}

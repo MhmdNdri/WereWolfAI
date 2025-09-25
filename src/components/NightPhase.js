@@ -1,14 +1,18 @@
 import React, { useEffect, useState } from "react";
 import { useGameStore, ROLES } from "../store/gameStore";
 import Modal from "./Modal";
+import { getAIManager } from "../ai/AIManager";
 
 const NightPhase = () => {
   const [currentAction, setCurrentAction] = useState("mafia");
   const [showRole, setShowRole] = useState(false);
   const [investigationResult, setInvestigationResult] = useState(null);
   const [mafiaStage, setMafiaStage] = useState("team"); // "team" or "select"
+  const [isProcessingAi, setIsProcessingAi] = useState(false);
+  const [mafiaTargetSelected, setMafiaTargetSelected] = useState(false);
 
   const players = useGameStore((state) => state.players);
+  const aiPlayers = useGameStore((state) => state.aiPlayers);
   const day = useGameStore((state) => state.day);
   const mafiaTarget = useGameStore((state) => state.mafiaTarget);
   const doctorTarget = useGameStore((state) => state.doctorTarget);
@@ -35,6 +39,155 @@ const NightPhase = () => {
   const detectivePlayer = players.find(
     (p) => p.role === ROLES.DETECTIVE && p.isAlive
   );
+
+  // Auto-handle AI night actions
+  useEffect(() => {
+    const processAiNightAction = async () => {
+      if (isProcessingAi) return;
+
+      const gameState = {
+        players,
+        aiPlayers,
+        discussions: [],
+        day,
+        phase: "night",
+      };
+      const aiManager = getAIManager(gameState);
+
+      console.log("Night AI Check:", {
+        currentAction,
+        mafiaStage,
+        day,
+        hasMafiaTarget: !!mafiaTarget,
+        hasDoctorTarget: !!doctorTarget,
+        hasDetectiveTarget: !!detectiveTarget,
+      });
+
+      // Handle mafia AI actions - trigger when entering select stage and haven't selected yet
+      if (
+        currentAction === "mafia" &&
+        mafiaStage === "select" &&
+        !mafiaTarget &&
+        !mafiaTargetSelected &&
+        !isProcessingAi
+      ) {
+        const aiMafia = mafiaPlayers.filter((player) =>
+          aiManager.isPlayerAi(player.id)
+        );
+        if (aiMafia.length > 0) {
+          console.log("Processing AI mafia coordination for target selection");
+          setIsProcessingAi(true);
+          // Add delay to show the UI transition first
+          setTimeout(async () => {
+            try {
+              const target = await aiManager.handleMafiaCoordination(
+                mafiaPlayers.map((p) => p.id)
+              );
+              if (target) {
+                console.log("AI mafia selected target:", target);
+                setMafiaTarget(target);
+                setMafiaTargetSelected(true);
+                // Don't auto-advance - wait for manual confirmation
+              } else {
+                console.log("AI mafia coordination returned no target");
+              }
+            } catch (error) {
+              console.error("AI mafia coordination failed:", error);
+            } finally {
+              setIsProcessingAi(false);
+            }
+          }, 1000); // Delay to show AI thinking
+          return; // Exit early since we're handling this asynchronously
+        }
+      }
+
+      // Handle doctor AI action
+      else if (
+        currentAction === "doctor" &&
+        !doctorTarget &&
+        doctorPlayer &&
+        aiManager.isPlayerAi(doctorPlayer.id)
+      ) {
+        console.log("Processing AI doctor action");
+        setIsProcessingAi(true);
+        try {
+          const target = await aiManager.handleNightAction(doctorPlayer.id);
+          if (target) {
+            setDoctorTarget(target);
+            // Auto-advance to detective or end night
+            setTimeout(() => {
+              if (detectivePlayer) {
+                setCurrentAction("detective");
+              } else {
+                processNightActions();
+                startDay();
+              }
+            }, 1000);
+          }
+        } catch (error) {
+          console.error("AI doctor action failed:", error);
+        } finally {
+          setIsProcessingAi(false);
+        }
+      }
+
+      // Handle detective AI action
+      else if (
+        currentAction === "detective" &&
+        !detectiveTarget &&
+        detectivePlayer &&
+        aiManager.isPlayerAi(detectivePlayer.id)
+      ) {
+        console.log("Processing AI detective action");
+        setIsProcessingAi(true);
+        try {
+          const target = await aiManager.handleNightAction(detectivePlayer.id);
+          if (target) {
+            setDetectiveTarget(target);
+            // Show investigation result and end night
+            const targetPlayer = players.find((p) => p.id === target);
+            if (targetPlayer) {
+              setInvestigationResult({
+                playerName: targetPlayer.name,
+                role: targetPlayer.role,
+                isMafia: targetPlayer.role === ROLES.MAFIA,
+              });
+            }
+            // Auto-advance to end night
+            setTimeout(() => {
+              processNightActions();
+              startDay();
+            }, 2000);
+          }
+        } catch (error) {
+          console.error("AI detective action failed:", error);
+        } finally {
+          setIsProcessingAi(false);
+        }
+      }
+    };
+
+    // Only trigger if we have AI players and we're in an action that needs AI input
+    const needsAiAction =
+      (currentAction === "mafia" && mafiaStage === "select" && !mafiaTarget) ||
+      (currentAction === "doctor" && !doctorTarget) ||
+      (currentAction === "detective" && !detectiveTarget);
+
+    if (aiPlayers.length > 0 && needsAiAction && !isProcessingAi) {
+      processAiNightAction();
+    }
+  }, [
+    currentAction,
+    mafiaStage,
+    mafiaTarget,
+    mafiaTargetSelected,
+    doctorTarget,
+    detectiveTarget,
+    aiPlayers,
+    day,
+    isProcessingAi,
+    mafiaPlayers,
+  ]);
 
   const getCurrentActionPlayers = () => {
     switch (currentAction) {
@@ -87,6 +240,7 @@ const NightPhase = () => {
         } else {
           // Target selection stage
           setMafiaTarget(targetId);
+          setMafiaTargetSelected(true);
         }
         break;
       case "doctor":
@@ -123,7 +277,16 @@ const NightPhase = () => {
     }
   };
 
-  const nextAction = () => {
+  const nextAction = async () => {
+    const gameState = {
+      players,
+      aiPlayers,
+      discussions: [],
+      day,
+      phase: "night",
+    };
+    const aiManager = getAIManager(gameState);
+
     if (currentAction === "mafia") {
       if (mafiaStage === "team") {
         // On first night, skip target selection and go directly to next day
@@ -136,6 +299,23 @@ const NightPhase = () => {
         setMafiaStage("select");
         return;
       } else if (mafiaStage === "select") {
+        // Handle AI mafia coordination
+        const aiMafia = mafiaPlayers.filter((player) =>
+          aiManager.isPlayerAi(player.id)
+        );
+        if (aiMafia.length > 0) {
+          try {
+            const mafiaTarget = await aiManager.handleMafiaCoordination(
+              mafiaPlayers.map((p) => p.id)
+            );
+            if (mafiaTarget) {
+              setMafiaTarget(mafiaTarget);
+            }
+          } catch (error) {
+            console.error("AI mafia coordination failed:", error);
+          }
+        }
+
         // Mafia selection complete, move to next role
         if (doctorPlayer) {
           setCurrentAction("doctor");
@@ -147,9 +327,43 @@ const NightPhase = () => {
           startDay();
         }
       }
-    } else if (currentAction === "doctor" && detectivePlayer) {
-      setCurrentAction("detective");
-    } else {
+    } else if (currentAction === "doctor") {
+      // Handle AI doctor action
+      if (doctorPlayer && aiManager.isPlayerAi(doctorPlayer.id)) {
+        try {
+          const doctorTarget = await aiManager.handleNightAction(
+            doctorPlayer.id
+          );
+          if (doctorTarget) {
+            setDoctorTarget(doctorTarget);
+          }
+        } catch (error) {
+          console.error("AI doctor action failed:", error);
+        }
+      }
+
+      if (detectivePlayer) {
+        setCurrentAction("detective");
+      } else {
+        // All actions complete, process night
+        processNightActions();
+        startDay();
+      }
+    } else if (currentAction === "detective") {
+      // Handle AI detective action
+      if (detectivePlayer && aiManager.isPlayerAi(detectivePlayer.id)) {
+        try {
+          const detectiveTarget = await aiManager.handleNightAction(
+            detectivePlayer.id
+          );
+          if (detectiveTarget) {
+            setDetectiveTarget(detectiveTarget);
+          }
+        } catch (error) {
+          console.error("AI detective action failed:", error);
+        }
+      }
+
       // All actions complete, process night
       processNightActions();
       startDay();
@@ -308,9 +522,33 @@ const NightPhase = () => {
                         ))}
                       </div>
                     </div>
-                    <p className="text-yellow-300 mb-6">
+                    <p className="text-yellow-300 mb-4">
                       {currentPlayers[0]?.name} will now select the target
                     </p>
+                    {isProcessingAi && (
+                      <div className="flex items-center justify-center mb-4 text-blue-400">
+                        <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-blue-400 mr-2"></div>
+                        {currentPlayers[0]?.name} is selecting target...
+                      </div>
+                    )}
+                    {mafiaTarget && (
+                      <div className="bg-red-900 border border-red-600 rounded p-3 mb-4">
+                        <p className="text-red-300 font-bold">
+                          Target Selected:{" "}
+                          {players.find((p) => p.id === mafiaTarget)?.name}
+                        </p>
+                        <button
+                          onClick={() => {
+                            setCurrentAction("doctor");
+                            setMafiaTarget(null); // Clear for next action
+                            setMafiaTargetSelected(false); // Reset for next mafia action
+                          }}
+                          className="mt-2 px-4 py-2 bg-red-700 hover:bg-red-800 rounded font-bold"
+                        >
+                          Confirm Mafia Target & Continue
+                        </button>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>

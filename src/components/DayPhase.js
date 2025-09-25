@@ -24,18 +24,23 @@ const DayPhase = () => {
   const alivePlayers = players.filter((p) => p.isAlive);
   const deadPlayers = players.filter((p) => !p.isAlive);
 
-  const spokenIds = useMemo(
-    () =>
-      new Set(
-        discussions
-          .filter((d) => d.day === day && d.phase === "day")
-          .map((d) => d.playerId)
-      ),
-    [discussions, day]
-  );
-
   const [currentSpeakerIndex, setCurrentSpeakerIndex] = useState(0);
   const [message, setMessage] = useState("");
+  const [spokenIds, setSpokenIds] = useState(new Set());
+  const [processedSpeakers, setProcessedSpeakers] = useState(new Set());
+
+  const currentSpeaker = alivePlayers[currentSpeakerIndex];
+  const hasEveryoneSpoken = alivePlayers.every((p) => spokenIds.has(p.id));
+
+  // Initialize spokenIds from existing discussions
+  useEffect(() => {
+    const existingSpokenIds = new Set(
+      discussions
+        .filter((d) => d.day === day && d.phase === "day")
+        .map((d) => d.playerId)
+    );
+    setSpokenIds(existingSpokenIds);
+  }, [discussions, day]);
 
   // Ensure we always point at the next player who hasn't spoken yet
   useEffect(() => {
@@ -48,20 +53,52 @@ const DayPhase = () => {
   // Auto-handle AI turns
   useEffect(() => {
     const processAiTurn = async () => {
-      if (!currentSpeaker || spokenIds.has(currentSpeaker.id) || isProcessingAi) return;
+      if (
+        !currentSpeaker ||
+        processedSpeakers.has(currentSpeaker.id) ||
+        isProcessingAi
+      ) {
+        return;
+      }
+
+      console.log("AI Turn Debug:", {
+        currentSpeaker: currentSpeaker?.name,
+        currentSpeakerId: currentSpeaker?.id,
+        hasBeenProcessed: processedSpeakers.has(currentSpeaker.id),
+        isProcessingAi,
+        aiPlayers: aiPlayers?.length || 0,
+      });
 
       const gameState = {
         players,
         aiPlayers,
         discussions: discussions || [],
         day,
-        phase: "day"
+        phase: "day",
       };
       const aiManager = getAIManager(gameState);
+
+      console.log("AI Manager Status:", {
+        isPlayerAi: aiManager.isPlayerAi(currentSpeaker.id),
+        agentCount: aiManager.agents.size,
+        agents: Array.from(aiManager.agents.keys()),
+        aiPlayersInGameState: gameState.aiPlayers,
+      });
+
       if (aiManager.isPlayerAi(currentSpeaker.id)) {
+        console.log("Starting AI turn for:", currentSpeaker.name);
         setIsProcessingAi(true);
+
+        // Mark as processed immediately to prevent re-runs
+        setProcessedSpeakers((prev) => new Set([...prev, currentSpeaker.id]));
+
         try {
-          const aiMessage = await aiManager.handleDiscussionTurn(currentSpeaker.id);
+          const aiMessage = await aiManager.handleDiscussionTurn(
+            currentSpeaker.id
+          );
+
+          console.log("AI Message received:", aiMessage);
+
           if (aiMessage) {
             // Submit AI message automatically
             addDiscussion({
@@ -71,37 +108,34 @@ const DayPhase = () => {
               playerId: currentSpeaker.id,
               text: aiMessage,
             });
+          }
 
-            // Move to next speaker after a brief delay
-            setTimeout(() => {
-              const nextIndex = alivePlayers.findIndex(
-                (p) => !spokenIds.has(p.id) && p.id !== currentSpeaker.id
-              );
-              if (nextIndex !== -1) {
-                setCurrentSpeakerIndex(nextIndex);
-              }
-            }, 500);
-          }
+          // Mark as spoken - the useEffect will automatically move to next speaker
+          setSpokenIds((prev) => new Set([...prev, currentSpeaker.id]));
         } catch (error) {
-          console.error('AI discussion turn failed:', error);
-          // Move to next speaker even if AI fails
-          const nextIndex = alivePlayers.findIndex(
-            (p) => !spokenIds.has(p.id) && p.id !== currentSpeaker.id
-          );
-          if (nextIndex !== -1) {
-            setCurrentSpeakerIndex(nextIndex);
-          }
+          console.error("AI discussion turn failed:", error);
+          // Mark as spoken even if failed - the useEffect will automatically move to next speaker
+          setSpokenIds((prev) => new Set([...prev, currentSpeaker.id]));
         } finally {
           setIsProcessingAi(false);
         }
+      } else {
+        // Human player - mark as processed and spoken
+        console.log("Human player turn, marking as processed and spoken");
+        setProcessedSpeakers((prev) => new Set([...prev, currentSpeaker.id]));
+        setSpokenIds((prev) => new Set([...prev, currentSpeaker.id]));
       }
     };
 
-    processAiTurn();
-  }, [currentSpeaker, spokenIds, isProcessingAi, alivePlayers, addDiscussion, day]);
-
-  const currentSpeaker = alivePlayers[currentSpeakerIndex];
-  const hasEveryoneSpoken = alivePlayers.every((p) => spokenIds.has(p.id));
+    // Only run when we have a current speaker that hasn't been processed
+    if (
+      currentSpeaker &&
+      !processedSpeakers.has(currentSpeaker.id) &&
+      !isProcessingAi
+    ) {
+      processAiTurn();
+    }
+  }, [currentSpeakerIndex]); // Use currentSpeakerIndex instead of currentSpeaker?.id
 
   const handleStartNextPhase = () => {
     if (!hasEveryoneSpoken) {
@@ -145,21 +179,8 @@ const DayPhase = () => {
     });
     setMessage("");
 
-    // Move to next pending speaker
-    const nextIndex = alivePlayers.findIndex(
-      (p) => !spokenIds.has(p.id) && p.id !== currentSpeaker.id
-    );
-    if (nextIndex !== -1) {
-      setCurrentSpeakerIndex(nextIndex);
-    } else {
-      // After adding, spokenIds won't reflect immediately (store update async), tentatively move forward
-      const nextPending = alivePlayers.findIndex(
-        (p) => p.id !== currentSpeaker.id && !spokenIds.has(p.id)
-      );
-      setCurrentSpeakerIndex(
-        nextPending === -1 ? currentSpeakerIndex : nextPending
-      );
-    }
+    // Mark as spoken - the useEffect will automatically move to next speaker
+    setSpokenIds((prev) => new Set([...prev, currentSpeaker.id]));
   };
 
   const showNightResults = () => {
@@ -262,23 +283,43 @@ const DayPhase = () => {
                 </div>
                 <div className="text-yellow-300 mb-3">
                   Pass the device to <strong>{currentSpeaker.name}</strong>
+                  {isProcessingAi && (
+                    <span className="ml-2 text-blue-400">
+                      ({currentSpeaker?.name} is thinking...)
+                    </span>
+                  )}
                 </div>
                 <textarea
-                  value={message}
+                  value={
+                    isProcessingAi
+                      ? `${currentSpeaker?.name} is thinking...`
+                      : message
+                  }
                   onChange={(e) => setMessage(e.target.value.slice(0, 500))}
+                  disabled={isProcessingAi}
                   rows={4}
-                  className="w-full px-3 py-2 bg-gray-800 border border-gray-600 rounded focus:outline-none focus:border-red-500 text-white"
+                  className={`w-full px-3 py-2 bg-gray-800 border border-gray-600 rounded focus:outline-none focus:border-red-500 text-white ${
+                    isProcessingAi ? "opacity-50 cursor-not-allowed" : ""
+                  }`}
                   placeholder={`Write your message, ${currentSpeaker.name}...`}
                 />
                 <div className="flex justify-end mt-3">
+                  {isProcessingAi && (
+                    <div className="flex items-center mr-4 text-blue-400">
+                      <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-blue-400 mr-2"></div>
+                      AI is thinking...
+                    </div>
+                  )}
                   <button
                     onClick={handleSubmitMessage}
                     disabled={
-                      message.trim().length === 0 || message.trim().length > 500
+                      isProcessingAi ||
+                      message.trim().length === 0 ||
+                      message.trim().length > 500
                     }
                     className="px-6 py-2 bg-green-600 hover:bg-green-700 disabled:bg-gray-600 disabled:cursor-not-allowed rounded font-bold"
                   >
-                    Submit
+                    {isProcessingAi ? "AI Thinking..." : "Submit"}
                   </button>
                 </div>
               </div>
