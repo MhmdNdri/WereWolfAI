@@ -304,7 +304,8 @@ describe("Game Store", () => {
         (p) => p.id === jailedPlayerId
       );
       expect(eliminatedPlayer.isAlive).toBe(false);
-      expect(eliminatedPlayer.revealRole).toBe(true);
+      // ✅ Role is NOT revealed during jail elimination (stays hidden until night kill)
+      expect(eliminatedPlayer.revealRole).toBe(false);
     });
 
     test("should handle ties randomly in jail voting", () => {
@@ -347,16 +348,21 @@ describe("Game Store", () => {
       const state = useGameStore.getState();
       state.setPlayers(["Alice", "Bob", "Charlie", "David"]);
 
-      // Find and eliminate all mafia players
-      const mafiaPlayers = state.players.filter((p) => p.role === ROLES.MAFIA);
+      // ✅ Get fresh state after setPlayers
+      const freshState = useGameStore.getState();
+      const mafiaPlayers = freshState.players.filter(
+        (p) => p.role === ROLES.MAFIA
+      );
+
       mafiaPlayers.forEach((mafia) => {
-        const updatedPlayers = state.players.map((p) =>
+        const currentState = useGameStore.getState();
+        const updatedPlayers = currentState.players.map((p) =>
           p.id === mafia.id ? { ...p, isAlive: false } : p
         );
         useGameStore.setState({ players: updatedPlayers });
       });
 
-      state.checkWinCondition();
+      useGameStore.getState().checkWinCondition();
       const newState = useGameStore.getState();
       expect(newState.winner).toBe("Citizens");
       expect(newState.phase).toBe(PHASES.GAME_OVER);
@@ -366,23 +372,27 @@ describe("Game Store", () => {
       const state = useGameStore.getState();
       state.setPlayers(["Alice", "Bob", "Charlie", "David"]);
 
-      // Eliminate citizens until mafia equals or outnumbers them
-      const citizenPlayers = state.players.filter(
+      // ✅ Get fresh state after setPlayers
+      const freshState = useGameStore.getState();
+      const citizenPlayers = freshState.players.filter(
         (p) => p.role !== ROLES.MAFIA
       );
-      const mafiaCount = state.players.filter(
+      const mafiaCount = freshState.players.filter(
         (p) => p.role === ROLES.MAFIA
       ).length;
 
       // Eliminate enough citizens so mafia >= citizens
-      for (let i = 0; i < citizenPlayers.length - mafiaCount + 1; i++) {
-        const updatedPlayers = state.players.map((p) =>
+      // With 4 players: 1 mafia, 3 citizens. Kill 2 citizens → 1 mafia, 1 citizen
+      const citizensToKill = citizenPlayers.length - mafiaCount; // 3 - 1 = 2
+      for (let i = 0; i < citizensToKill; i++) {
+        const currentState = useGameStore.getState();
+        const updatedPlayers = currentState.players.map((p) =>
           p.id === citizenPlayers[i].id ? { ...p, isAlive: false } : p
         );
         useGameStore.setState({ players: updatedPlayers });
       }
 
-      state.checkWinCondition();
+      useGameStore.getState().checkWinCondition();
       const newState = useGameStore.getState();
       expect(newState.winner).toBe("Mafia");
       expect(newState.phase).toBe(PHASES.GAME_OVER);

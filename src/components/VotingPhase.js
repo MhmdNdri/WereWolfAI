@@ -77,7 +77,15 @@ const VotingPhase = () => {
       };
       const aiManager = getAIManager(gameState);
 
-      if (aiManager.isPlayerAi(currentVoter.id)) {
+      console.log("🗳️ Voting Turn Check:", {
+        playerName: currentVoter.name,
+        playerId: currentVoter.id,
+        playerIsAiProperty: currentVoter.isAi,
+        aiManagerSaysIsAi: aiManager.isPlayerAi(currentVoter.id),
+      });
+
+      // ✅ FIX: Check player object's isAi property directly
+      if (currentVoter.isAi && aiManager.isPlayerAi(currentVoter.id)) {
         console.log(
           `Processing AI vote for ${currentVoter.name} (ID: ${currentVoter.id})`
         );

@@ -49,3 +49,5 @@ const Modal = ({ isOpen, onClose, title, children, type = "info" }) => {
 export default Modal;
 
 
+
+

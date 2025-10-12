@@ -21,7 +21,8 @@ const calculateMafiaCount = (playerCount) => {
   if (playerCount === 4) return 1;
   if (playerCount === 5) return 1; // Special case: only 1 mafia for 5 players
   const sqrt = Math.sqrt(playerCount);
-  return sqrt <= 2.5 ? Math.floor(sqrt) : Math.ceil(sqrt);
+  // Threshold 2.7: More conservative mafia count (7 players = 2 mafia, not 3)
+  return sqrt <= 2.7 ? Math.floor(sqrt) : Math.ceil(sqrt);
 };
 
 const assignRoles = (players) => {
@@ -287,15 +288,12 @@ export const useGameStore = create((set, get) => ({
 
   // Voting
   addVote: (voterId, targetId) => {
-    console.log(`addVote called: voter ${voterId} voting for ${targetId}`);
     const { votes } = get();
     const currentVotes = votes[voterId] || [];
-    console.log(`Current votes for ${voterId}:`, currentVotes);
 
     if (currentVotes.includes(targetId)) {
       // Remove vote
       const newVotes = currentVotes.filter((id) => id !== targetId);
-      console.log(`Removing vote, new votes for ${voterId}:`, newVotes);
       set({
         votes: {
           ...votes,
@@ -305,7 +303,6 @@ export const useGameStore = create((set, get) => ({
     } else {
       // Add vote
       const newVotes = [...currentVotes, targetId];
-      console.log(`Adding vote, new votes for ${voterId}:`, newVotes);
       set({
         votes: {
           ...votes,
@@ -313,7 +310,6 @@ export const useGameStore = create((set, get) => ({
         },
       });
     }
-    console.log(`Final votes state:`, get().votes);
   },
 
   // Process voting results
@@ -391,11 +387,20 @@ export const useGameStore = create((set, get) => ({
       }
     });
 
+    // ✅ Calculate majority threshold (need more than half of alive players)
+    const alivePlayers = players.filter((p) => p.isAlive);
+    const majorityThreshold = Math.ceil(alivePlayers.length / 2);
+
     // Check if someone was eliminated
     const { day, jailRound } = get();
 
-    if (eliminatedCandidates.length === 0 || maxVotes === 0) {
-      // No one was eliminated
+    // ✅ Require majority votes to eliminate (not just most votes)
+    if (
+      eliminatedCandidates.length === 0 ||
+      maxVotes === 0 ||
+      maxVotes < majorityThreshold
+    ) {
+      // No one was eliminated (no votes, or not enough votes for majority)
       set({
         jailResultAnnouncement: {
           eliminated: false,
@@ -404,6 +409,7 @@ export const useGameStore = create((set, get) => ({
         },
       });
     } else {
+      // ✅ Has majority votes - eliminate someone
       // Handle ties with random selection
       const eliminatedPlayerId =
         eliminatedCandidates[

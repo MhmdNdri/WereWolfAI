@@ -103,3 +103,8 @@ temp/
 .env.ai
 
 answers.txt
+answers2.txt
+answers3.txt
+answers4.txt
+
+*.md

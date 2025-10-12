@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState, useRef } from "react";
 import { useGameStore } from "../store/gameStore";
 import Modal from "./Modal";
 import DiscussionPanel from "./DiscussionPanel";
@@ -29,6 +29,11 @@ const DayPhase = () => {
   const [spokenIds, setSpokenIds] = useState(new Set());
   const [processedSpeakers, setProcessedSpeakers] = useState(new Set());
 
+  // ✅ CRITICAL: Ref to prevent double-processing in React Strict Mode
+  // React Strict Mode intentionally double-renders in dev to catch bugs
+  // This ref persists across renders and prevents duplicate API calls
+  const processingRef = useRef(false);
+
   const currentSpeaker = alivePlayers[currentSpeakerIndex];
   const hasEveryoneSpoken = alivePlayers.every((p) => spokenIds.has(p.id));
 
@@ -40,7 +45,12 @@ const DayPhase = () => {
         .map((d) => d.playerId)
     );
     setSpokenIds(existingSpokenIds);
-  }, [discussions, day]);
+
+    // ✅ CRITICAL FIX: Reset processedSpeakers when day changes to prevent duplicate AI turns
+    // processedSpeakers tracks who we've checked (AI vs human), but gets out of sync
+    // when discussions change. We need to reset it when day changes.
+    setProcessedSpeakers(new Set());
+  }, [day]); // ✅ Changed from [discussions, day] to just [day]
 
   // Ensure we always point at the next player who hasn't spoken yet
   useEffect(() => {
@@ -52,23 +62,25 @@ const DayPhase = () => {
 
   // Auto-handle AI turns
   useEffect(() => {
+    // ✅ CRITICAL: Check ref FIRST to prevent React Strict Mode double-processing
+    if (processingRef.current) {
+      return;
+    }
+
+    // ✅ ALL checks BEFORE creating the async function
+    if (
+      !currentSpeaker ||
+      processedSpeakers.has(currentSpeaker.id) ||
+      spokenIds.has(currentSpeaker.id) ||
+      isProcessingAi
+    ) {
+      return;
+    }
+
+    // ✅ Set ref to prevent duplicate processing from React Strict Mode
+    processingRef.current = true;
+
     const processAiTurn = async () => {
-      if (
-        !currentSpeaker ||
-        processedSpeakers.has(currentSpeaker.id) ||
-        isProcessingAi
-      ) {
-        return;
-      }
-
-      console.log("AI Turn Debug:", {
-        currentSpeaker: currentSpeaker?.name,
-        currentSpeakerId: currentSpeaker?.id,
-        hasBeenProcessed: processedSpeakers.has(currentSpeaker.id),
-        isProcessingAi,
-        aiPlayers: aiPlayers?.length || 0,
-      });
-
       const gameState = {
         players,
         aiPlayers,
@@ -78,15 +90,9 @@ const DayPhase = () => {
       };
       const aiManager = getAIManager(gameState);
 
-      console.log("AI Manager Status:", {
-        isPlayerAi: aiManager.isPlayerAi(currentSpeaker.id),
-        agentCount: aiManager.agents.size,
-        agents: Array.from(aiManager.agents.keys()),
-        aiPlayersInGameState: gameState.aiPlayers,
-      });
-
-      if (aiManager.isPlayerAi(currentSpeaker.id)) {
-        console.log("Starting AI turn for:", currentSpeaker.name);
+      // ✅ FIX: Check the player object's isAi property directly
+      // instead of relying on aiManager which might have stale data
+      if (currentSpeaker.isAi && aiManager.isPlayerAi(currentSpeaker.id)) {
         setIsProcessingAi(true);
 
         // Mark as processed immediately to prevent re-runs
@@ -96,8 +102,6 @@ const DayPhase = () => {
           const aiMessage = await aiManager.handleDiscussionTurn(
             currentSpeaker.id
           );
-
-          console.log("AI Message received:", aiMessage);
 
           if (aiMessage) {
             // Submit AI message automatically
@@ -118,24 +122,25 @@ const DayPhase = () => {
           setSpokenIds((prev) => new Set([...prev, currentSpeaker.id]));
         } finally {
           setIsProcessingAi(false);
+          // ✅ Reset ref when AI processing is complete
+          processingRef.current = false;
         }
       } else {
-        // Human player - mark as processed and spoken
-        console.log("Human player turn, marking as processed and spoken");
+        // Human player - mark as processed (but NOT spoken yet - they need to submit first)
         setProcessedSpeakers((prev) => new Set([...prev, currentSpeaker.id]));
-        setSpokenIds((prev) => new Set([...prev, currentSpeaker.id]));
+        // ✅ Reset ref for human players too
+        processingRef.current = false;
+        // DO NOT mark as spoken here - that happens in handleSubmitMessage
       }
     };
 
-    // Only run when we have a current speaker that hasn't been processed
-    if (
-      currentSpeaker &&
-      !processedSpeakers.has(currentSpeaker.id) &&
-      !isProcessingAi
-    ) {
-      processAiTurn();
-    }
-  }, [currentSpeakerIndex]); // Use currentSpeakerIndex instead of currentSpeaker?.id
+    // ✅ Call processAiTurn (checks already passed above)
+    processAiTurn();
+
+    // ❌ NO CLEANUP FUNCTION!
+    // Cleanup runs BEFORE async completes in React Strict Mode
+    // The ref gets reset in the finally/else blocks of processAiTurn
+  }, [currentSpeakerIndex]); // ✅ CRITICAL: ONLY currentSpeakerIndex - prevents re-render loops!
 
   const handleStartNextPhase = () => {
     if (!hasEveryoneSpoken) {
@@ -230,7 +235,7 @@ const DayPhase = () => {
           onClick={showNightResults}
           className="mb-6 px-6 py-3 bg-yellow-600 hover:bg-yellow-700 rounded font-bold"
         >
-          Show Night Events
+          Show Night Results
         </button>
       )}
 

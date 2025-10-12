@@ -126,7 +126,15 @@ const JailPhase = () => {
     };
     const aiManager = getAIManager(gameState);
 
-    if (aiManager.isPlayerAi(currentSpeaker.id)) {
+    console.log("🚔 Jail Discussion Turn Check:", {
+      playerName: currentSpeaker.name,
+      playerId: currentSpeaker.id,
+      playerIsAiProperty: currentSpeaker.isAi,
+      aiManagerSaysIsAi: aiManager.isPlayerAi(currentSpeaker.id),
+    });
+
+    // ✅ FIX: Check player object's isAi property directly
+    if (currentSpeaker.isAi && aiManager.isPlayerAi(currentSpeaker.id)) {
       console.log(`Processing AI jail discussion for ${currentSpeaker.name}`);
       setIsProcessingAi(true);
 
@@ -195,7 +203,15 @@ const JailPhase = () => {
     };
     const aiManager = getAIManager(gameState);
 
-    if (aiManager.isPlayerAi(currentVoter.id)) {
+    console.log("🗳️ Jail Vote Turn Check:", {
+      playerName: currentVoter.name,
+      playerId: currentVoter.id,
+      playerIsAiProperty: currentVoter.isAi,
+      aiManagerSaysIsAi: aiManager.isPlayerAi(currentVoter.id),
+    });
+
+    // ✅ FIX: Check player object's isAi property directly
+    if (currentVoter.isAi && aiManager.isPlayerAi(currentVoter.id)) {
       console.log(`Processing AI jail vote for ${currentVoter.name}`);
       setIsProcessingAi(true);
 
